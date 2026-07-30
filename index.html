@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Farnsworth House — 3D Walkthrough</title>
+<style>
+  :root { --accent:#c9a24b; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; overflow:hidden; background:#0b0c0f; font-family:"Segoe UI",system-ui,sans-serif; color:#eee; }
+  #app { position:fixed; inset:0; }
+  canvas { display:block; }
+  #overlay { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; z-index:20; background:radial-gradient(circle at 50% 40%, #20242b 0%, #0e1013 70%); }
+  #overlay h1 { font-size:2.3rem; letter-spacing:2px; margin-bottom:.3rem; font-weight:300; }
+  #overlay h1 span { color:var(--accent); }
+  #overlay p { color:#9aa0aa; max-width:560px; margin:.4rem auto; line-height:1.5; }
+  #start { margin-top:1.4rem; padding:.85rem 2.2rem; font-size:1.05rem; font-weight:600; cursor:pointer;
+    background:var(--accent); color:#151515; border:none; border-radius:10px; transition:transform .1s, box-shadow .2s;
+    box-shadow:0 6px 24px rgba(201,162,75,.35); }
+  #start:disabled { opacity:.5; cursor:default; }
+  #start:not(:disabled):hover { transform:translateY(-2px); }
+  .keys { margin-top:1.3rem; font-size:.85rem; color:#7d828c; } .keys b { color:#cfd3da; }
+  #hud { position:fixed; left:16px; bottom:14px; z-index:10; font-size:.8rem; color:#c9cdd4;
+         background:rgba(12,13,17,.55); padding:8px 12px; border-radius:8px; backdrop-filter:blur(6px);
+         border:1px solid rgba(255,255,255,.07); pointer-events:none; }
+  #crosshair { position:fixed; top:50%; left:50%; width:6px; height:6px; margin:-3px 0 0 -3px; z-index:10;
+               border-radius:50%; background:rgba(40,40,40,.6); pointer-events:none; display:none; }
+  #help { position:fixed; right:16px; bottom:14px; z-index:10; font-size:.72rem; color:#6b7079; text-align:right; pointer-events:none; }
+  #designBtn { position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:25;
+    background:rgba(20,22,28,.85); color:var(--accent); border:1px solid rgba(201,162,75,.5);
+    padding:7px 16px; border-radius:8px; font-size:.85rem; font-weight:600; cursor:pointer; backdrop-filter:blur(6px); }
+  #design { position:fixed; inset:0; z-index:30; display:none; background:#0d0f13; }
+  #design.on { display:flex; }
+  #plan { flex:1 1 auto; min-width:0; height:100%; cursor:crosshair; background:#12141a; touch-action:none; }
+  #dpanel { flex:0 0 300px; width:300px; height:100%; overflow-y:auto; background:#15171d; border-left:1px solid #262a33; padding:16px; color:#cfd3da; }
+  #dpanel h3 { color:var(--accent); margin-bottom:8px; font-size:1rem; }
+  #dpanel .hint { font-size:.78rem; color:#8a909b; line-height:1.55; margin-bottom:12px; }
+  #rlist { font-size:.8rem; margin-bottom:12px; }
+  #rlist .r { padding:6px 8px; background:#1c1f27; border-radius:6px; margin-bottom:6px; border-left:3px solid var(--accent); }
+  #rlist .r b { color:var(--accent); }
+  .brow { display:flex; gap:8px; margin-bottom:8px; }
+  #dpanel button { flex:1; background:#232733; color:#dfe3ea; border:1px solid #333844; border-radius:7px; padding:9px; font-size:.8rem; cursor:pointer; }
+  #dpanel button:hover { background:#2c3140; }
+  #dpanel .tool { font-size:.75rem; padding:8px 3px; }
+  #dpanel .tool.active { background:var(--accent); color:#151515; border-color:var(--accent); font-weight:700; }
+  #dCopy { border-color:#4a5a33 !important; color:#cfe8a0 !important; }
+  #dExit { width:100%; background:#3a2020; border-color:#5a2c2c; color:#f0c0c0; margin-top:6px; }
+  #dcoords { font-size:.72rem; color:#6b7079; margin-top:10px; text-align:center; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="crosshair"></div>
+<div id="hud"><span id="coords" style="color:#6b7079">loading…</span></div>
+<div id="help">WASD / arrows move · Mouse look · Shift sprint · Esc release</div>
+<button id="designBtn">✏️ Design mode</button>
+<div id="design">
+  <canvas id="plan"></canvas>
+  <div id="dpanel">
+    <h3>Design mode — Farnsworth interior</h3>
+    <p class="hint">Pick a tool, draw on the plan (grid = 1&nbsp;m). Existing = <span style="color:#8f96a3">grey</span>, your edits = <span style="color:#c9a24b">gold</span>.<br><b>▭ Room</b> drag a box · <b>▚ Wall</b> drag a line · <b>▯ Door</b> click · <b>✂ Cut</b> click a shape/grey area to remove · <b>⊹ Move</b> drag (Delete removes). Then <b>Copy layout text</b> (paste to me) or <b>Save image</b>.</p>
+    <div style="font-size:.72rem;color:#8a909b;margin-bottom:5px;">Tools</div>
+    <div class="brow"><button class="tool active" data-tool="room">▭ Room</button><button class="tool" data-tool="wall">▚ Wall</button></div>
+    <div class="brow"><button class="tool" data-tool="door">▯ Door</button><button class="tool" data-tool="cut">✂ Cut</button><button class="tool" data-tool="select">⊹ Move</button></div>
+    <div id="rlist"></div>
+    <div class="brow"><button id="dUndo">↩ Undo</button><button id="dClear">🗑 Clear</button></div>
+    <div class="brow"><button id="dCopy">📋 Copy layout text</button></div>
+    <div class="brow"><button id="dPng">🖼 Save image</button></div>
+    <button id="dExit">✕ Close design mode</button>
+    <div id="dcoords">—</div>
+  </div>
+</div>
+<div id="overlay">
+  <h1>FARNSWORTH <span>HOUSE</span></h1>
+  <p>Mies van der Rohe, 1951 · Plano, Illinois · First-person 3D walkthrough</p>
+  <p style="font-size:.82rem; color:#6b7079;">Built to published dimensions (23.5 × 8.5 m glass pavilion on 8 steel columns). An empty shell to design — use ✏️ Design mode.</p>
+  <button id="start" disabled>Loading model…</button>
+  <div class="keys"><b>W A S D</b> move · <b>Mouse</b> look · <b>Shift</b> sprint · <b>Esc</b> release</div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const EYE=1.65;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xcde0ef);           // daytime sky
+scene.fog=new THREE.Fog(0xcde0ef, 60, 180);
+
+const camera=new THREE.PerspectiveCamera(72, innerWidth/innerHeight, 0.05, 400);
+camera.position.set(-5,EYE,0);
+
+const renderer=new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(renderer),0.04).texture;
+
+// ---- daylight ----
+scene.add(new THREE.HemisphereLight(0xdff0ff, 0x556b3a, 1.0));
+const sun=new THREE.DirectionalLight(0xfff6e6, 2.2); sun.position.set(20,30,12);
+sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.near=1; sun.shadow.camera.far=120;
+sun.shadow.camera.left=-40; sun.shadow.camera.right=40; sun.shadow.camera.top=40; sun.shadow.camera.bottom=-40; scene.add(sun);
+scene.add(new THREE.AmbientLight(0xffffff,0.25));
+
+// ---- collision ----
+const colliders=[]; let BOUND={minX:-11.4,maxX:11.4,minZ:-4.0,maxZ:4.0}; const RADIUS=0.32;
+function resolveCollisions(p){
+  for(const c of colliders){
+    const cx=Math.max(c.minX,Math.min(p.x,c.maxX)), cz=Math.max(c.minZ,Math.min(p.z,c.maxZ));
+    const dx=p.x-cx, dz=p.z-cz, d2=dx*dx+dz*dz;
+    if(d2<RADIUS*RADIUS){ const d=Math.sqrt(d2)||1e-4, push=RADIUS-d; p.x+=(dx/d)*push; p.z+=(dz/d)*push; }
+  }
+  p.x=Math.max(BOUND.minX+RADIUS,Math.min(BOUND.maxX-RADIUS,p.x));
+  p.z=Math.max(BOUND.minZ+RADIUS,Math.min(BOUND.maxZ-RADIUS,p.z));
+}
+
+const startBtn=document.getElementById('start'), coordsEl=document.getElementById('coords');
+function loadModel(attempt){
+ new GLTFLoader().load('farnsworth.glb'+(attempt?('?r='+Date.now()):''), (gltf)=>{
+  const model=gltf.scene; const box=new THREE.Box3();
+  model.traverse(o=>{
+    if(!o.isMesh) return;
+    o.castShadow=true; o.receiveShadow=true;
+    const nm=o.name, m=o.material; if(m){ m.envMapIntensity=0.6; }
+    if(/^Glass/i.test(nm)){
+      o.material=new THREE.MeshPhysicalMaterial({ color:0xbcd2dd, metalness:0, roughness:0.05,
+        transmission:0.9, transparent:true, opacity:0.35, ior:1.5, side:THREE.DoubleSide, envMapIntensity:1.0 });
+      o.castShadow=false;
+    }
+    // collide with glass perimeter + service core (things at body height), skip floor/roof/ground/steps
+    box.setFromObject(o);
+    if(/^(Glass|Core)/i.test(nm) && box.min.y<1.6 && box.max.y>0.2){
+      colliders.push({ minX:box.min.x, maxX:box.max.x, minZ:box.min.z, maxZ:box.max.z });
+    }
+  });
+  scene.add(model);
+  controls.getObject().position.set(-5,EYE,0);
+  startBtn.disabled=false; startBtn.textContent='▶ Enter the house';
+  coordsEl.textContent=`${colliders.length} colliders · ready`;
+ }, (xhr)=>{ if(xhr.total) startBtn.textContent=`Loading ${Math.round(xhr.loaded/xhr.total*100)}%`; },
+    (err)=>{ if(attempt<2){ coordsEl.textContent='retrying…'; setTimeout(()=>loadModel(attempt+1),800); return; }
+      startBtn.textContent='Model failed to load — hard-refresh (Ctrl+F5)'; console.error(err); });
+}
+loadModel(0);
+
+const controls=new PointerLockControls(camera, renderer.domElement);
+const overlay=document.getElementById('overlay'), crosshair=document.getElementById('crosshair');
+startBtn.addEventListener('click',()=>{ if(!startBtn.disabled) controls.lock(); });
+controls.addEventListener('lock',()=>{ overlay.style.display='none'; crosshair.style.display='block'; });
+controls.addEventListener('unlock',()=>{ overlay.style.display='flex'; crosshair.style.display='none'; });
+const keys={}; addEventListener('keydown',e=>keys[e.code]=true); addEventListener('keyup',e=>keys[e.code]=false);
+
+const clock=new THREE.Clock(); let hudT=0;
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.05);
+  if(controls.isLocked){
+    const speed=((keys['ShiftLeft']||keys['ShiftRight'])?6:3.2)*dt;
+    const f=(keys['KeyW']||keys['ArrowUp']?1:0)-(keys['KeyS']||keys['ArrowDown']?1:0);
+    const s=(keys['KeyD']||keys['ArrowRight']?1:0)-(keys['KeyA']||keys['ArrowLeft']?1:0);
+    if(f||s){ const p=controls.getObject().position; controls.moveRight(s*speed); controls.moveForward(f*speed); p.y=EYE; resolveCollisions(p); }
+    hudT+=dt; if(hudT>0.2){ hudT=0; const p=controls.getObject().position; coordsEl.textContent=`x ${p.x.toFixed(1)}  z ${p.z.toFixed(1)}`; }
+  }
+  renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+
+// ================= DESIGN MODE =================
+(function(){
+  const PX0=-18, PX1=11.75, PY0=-4.25, PY1=4.25, PWm=PX1-PX0, PDm=PY1-PY0;
+  const OUTLINE=[ {x0:-11.75,y0:-4.25,x1:11.75,y1:4.25}, {x0:-18,y0:-4.25,x1:-11.75,y1:2.25} ];
+  const EXIST=[
+    {l:'LIVING (open)', x0:-11.75,y0:-4.25,x1:11.75,y1:4.25},
+    {l:'SERVICE CORE',  x0:-1.75, y0:1.65, x1:4.75, y1:4.25},
+    {l:'TERRACE',       x0:-18,   y0:-4.25,x1:-11.75,y1:2.25},
+  ];
+  const cv=document.getElementById('plan'), ctx=cv.getContext('2d');
+  const wrap=document.getElementById('design'), btn=document.getElementById('designBtn');
+  const rlist=document.getElementById('rlist'), dco=document.getElementById('dcoords');
+  let shapes=[], cur=null, geom=null, tool='room', sel=null, drag=null; const cut=new Set();
+  const snap=v=>Math.round(v*4)/4;
+  function distSeg(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy||1e-9;let t=((px-ax)*dx+(py-ay)*dy)/L;t=Math.max(0,Math.min(1,t));return Math.hypot(px-(ax+t*dx),py-(ay+t*dy));}
+  function inR(r,x,y){return x>=Math.min(r.x0,r.x1)&&x<=Math.max(r.x0,r.x1)&&y>=Math.min(r.y0,r.y1)&&y<=Math.max(r.y0,r.y1);}
+  function pick(x,y){for(let i=shapes.length-1;i>=0;i--){const s=shapes[i];if(s.type==='room'&&inR(s,x,y))return i;if(s.type==='wall'&&distSeg(x,y,s.x0,s.y0,s.x1,s.y1)<0.4)return i;if(s.type==='door'&&Math.hypot(s.x-x,s.y-y)<0.6)return i;}return -1;}
+  function pickExist(x,y){for(let i=0;i<EXIST.length;i++)if(inR(EXIST[i],x,y))return i;return -1;}
+  document.querySelectorAll('#dpanel .tool').forEach(bt=>bt.onclick=()=>{tool=bt.dataset.tool;document.querySelectorAll('#dpanel .tool').forEach(z=>z.classList.toggle('active',z===bt));dco.textContent='Tool: '+tool;});
+  function layout(){ const r=cv.getBoundingClientRect(); cv.width=r.width; cv.height=r.height;
+    const pad=46, s=Math.min((cv.width-2*pad)/PWm,(cv.height-2*pad)/PDm); geom={ s, ox:(cv.width-PWm*s)/2, oy:(cv.height-PDm*s)/2 }; }
+  const mx=xm=>geom.ox+(xm-PX0)*geom.s, my=ym=>geom.oy+(PY1-ym)*geom.s;
+  const ix=px=>PX0+(px-geom.ox)/geom.s, iy=py=>PY1-(py-geom.oy)/geom.s;
+  const cX=v=>Math.max(PX0,Math.min(PX1,v)), cY=v=>Math.max(PY0,Math.min(PY1,v));
+  function pos(cx,cy){ const h=cx<-11.75?'terrace':(cx<-4?'west':(cx>4?'east':'centre')), v=cy>1.5?'north':(cy<-1.5?'south':'mid'); if(v==='mid'&&h==='centre')return 'centre'; if(v==='mid')return h; if(h==='centre')return v; return v+'-'+h; }
+  function rrect(r,fill,stroke,lab,labcol){ const x=mx(Math.min(r.x0,r.x1)),y=my(Math.max(r.y0,r.y1)),w=Math.abs(r.x1-r.x0)*geom.s,h=Math.abs(r.y1-r.y0)*geom.s;
+    if(fill){ctx.fillStyle=fill;ctx.fillRect(x,y,w,h);} if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.strokeRect(x,y,w,h);} if(lab){ctx.fillStyle=labcol;ctx.font='bold 12px Segoe UI';ctx.textAlign='center';ctx.fillText(lab,x+w/2,y+h/2);} }
+  function draw(){ if(!geom)layout(); ctx.clearRect(0,0,cv.width,cv.height); ctx.lineWidth=1;
+    for(let x=Math.ceil(PX0);x<=PX1;x+=1){ ctx.strokeStyle=x%5===0?'#2a2f3a':'#1c2029'; ctx.beginPath();ctx.moveTo(mx(x),my(PY1));ctx.lineTo(mx(x),my(PY0));ctx.stroke(); }
+    for(let y=Math.ceil(PY0);y<=PY1;y+=1){ ctx.strokeStyle=y%5===0?'#2a2f3a':'#1c2029'; ctx.beginPath();ctx.moveTo(mx(PX0),my(y));ctx.lineTo(mx(PX1),my(y));ctx.stroke(); }
+    EXIST.forEach(r=>{ const rm=cut.has(r.l); rrect(r, rm?'rgba(220,70,70,0.15)':'rgba(130,140,155,0.10)', rm?'rgba(230,90,90,0.75)':'rgba(150,158,170,0.30)', rm?('✗ '+r.l):r.l, rm?'#f0a0a0':'#8f96a3'); });
+    ctx.strokeStyle='#9aa0aa'; ctx.lineWidth=2.5; OUTLINE.forEach(o=>ctx.strokeRect(mx(o.x0),my(o.y1),Math.abs(o.x1-o.x0)*geom.s,Math.abs(o.y1-o.y0)*geom.s));
+    ctx.fillStyle='#8a909b'; ctx.font='12px Segoe UI'; ctx.textAlign='center'; ctx.fillText('◄ ENTRANCE / TERRACE (west)', mx(-14.9), my(-4.25)+18);
+    ctx.textAlign='center';
+    shapes.concat(cur?[cur]:[]).forEach((s,i)=>{ const isSel=(i===sel);
+      if(s.type==='wall'){ ctx.strokeStyle=isSel?'#fff':'#c9a24b'; ctx.lineWidth=isSel?7:5; ctx.lineCap='round'; ctx.beginPath();ctx.moveTo(mx(s.x0),my(s.y0));ctx.lineTo(mx(s.x1),my(s.y1));ctx.stroke(); ctx.lineWidth=1; }
+      else if(s.type==='door'){ ctx.fillStyle=isSel?'#fff':'#4fd08a'; ctx.beginPath();ctx.arc(mx(s.x),my(s.y),6,0,7);ctx.fill(); }
+      else { const x=mx(Math.min(s.x0,s.x1)),y=my(Math.max(s.y0,s.y1)),w=Math.abs(s.x1-s.x0)*geom.s,h=Math.abs(s.y1-s.y0)*geom.s;
+        ctx.fillStyle='rgba(201,162,75,0.14)'; ctx.strokeStyle=isSel?'#fff':'#c9a24b'; ctx.lineWidth=isSel?3:2; ctx.fillRect(x,y,w,h); ctx.strokeRect(x,y,w,h);
+        ctx.fillStyle='#c9a24b'; ctx.font='bold 12px Segoe UI'; ctx.fillText(s.label||'room', x+w/2,y+h/2);
+        ctx.fillStyle='#cfd3da'; ctx.font='11px Segoe UI'; ctx.fillText(Math.abs(s.x1-s.x0).toFixed(1)+'×'+Math.abs(s.y1-s.y0).toFixed(1)+'m',x+w/2,y+h/2+15); }
+    });
+  }
+  function renderList(){ let h='';
+    shapes.forEach(s=>{ if(s.type==='room')h+='<div class="r"><b>'+(s.label||'room')+'</b> — '+Math.abs(s.x1-s.x0).toFixed(1)+'×'+Math.abs(s.y1-s.y0).toFixed(1)+'m · '+pos((s.x0+s.x1)/2,(s.y0+s.y1)/2)+'</div>';
+      else if(s.type==='wall')h+='<div class="r"><b>wall</b> — '+s.x0.toFixed(1)+','+s.y0.toFixed(1)+' → '+s.x1.toFixed(1)+','+s.y1.toFixed(1)+'</div>';
+      else if(s.type==='door')h+='<div class="r"><b>door</b> — at '+s.x.toFixed(1)+','+s.y.toFixed(1)+'</div>'; });
+    cut.forEach(l=>h+='<div class="r" style="border-left-color:#e66"><b style="color:#f0a0a0">remove</b> — '+l+'</div>');
+    rlist.innerHTML=h||'<div style="color:#6b7079">Nothing drawn yet. Pick a tool and draw.</div>'; }
+  let down=false;
+  cv.addEventListener('pointerdown',e=>{ const b=cv.getBoundingClientRect(); const x=cX(ix(e.clientX-b.left)),y=cY(iy(e.clientY-b.top));
+    if(tool==='room'||tool==='wall'){ down=true; cur={type:tool,x0:snap(x),y0:snap(y),x1:snap(x),y1:snap(y)}; }
+    else if(tool==='door'){ shapes.push({type:'door',x:snap(x),y:snap(y)}); draw(); renderList(); }
+    else if(tool==='cut'){ const i=pick(x,y); if(i>=0){shapes.splice(i,1);} else { const e2=pickExist(x,y); if(e2>=0){const l=EXIST[e2].l; cut.has(l)?cut.delete(l):cut.add(l);} } sel=null; draw(); renderList(); }
+    else if(tool==='select'){ const i=pick(x,y); sel=(i>=0)?i:null; drag=(i>=0)?{x,y}:null; down=(i>=0); draw(); } });
+  cv.addEventListener('pointermove',e=>{ const b=cv.getBoundingClientRect(); const x=cX(ix(e.clientX-b.left)),y=cY(iy(e.clientY-b.top)); dco.textContent='x '+x.toFixed(1)+'  y '+y.toFixed(1)+' m';
+    if(down&&cur){ cur.x1=snap(x); cur.y1=snap(y); draw(); }
+    else if(down&&tool==='select'&&drag&&sel!=null){ const dx=x-drag.x,dy=y-drag.y,s=shapes[sel]; if(s.type==='door'){s.x+=dx;s.y+=dy;}else{s.x0+=dx;s.x1+=dx;s.y0+=dy;s.y1+=dy;} drag.x=x;drag.y=y; draw(); } });
+  addEventListener('pointerup',()=>{ if(down&&cur){
+    if(cur.type==='room'&&Math.abs(cur.x1-cur.x0)>0.4&&Math.abs(cur.y1-cur.y0)>0.4){ const nm=prompt('Name this area:',''); const x0=Math.min(cur.x0,cur.x1),x1=Math.max(cur.x0,cur.x1),y0=Math.min(cur.y0,cur.y1),y1=Math.max(cur.y0,cur.y1); shapes.push({type:'room',label:(nm&&nm.trim())?nm.trim():'room'+(shapes.filter(s=>s.type==='room').length+1),x0,y0,x1,y1}); }
+    else if(cur.type==='wall'&&Math.hypot(cur.x1-cur.x0,cur.y1-cur.y0)>0.4){ shapes.push({type:'wall',x0:cur.x0,y0:cur.y0,x1:cur.x1,y1:cur.y1}); }
+    cur=null; draw(); renderList(); } down=false; drag=null; });
+  addEventListener('keydown',e=>{ if(wrap.classList.contains('on')&&(e.key==='Delete'||e.key==='Backspace')&&sel!=null){ shapes.splice(sel,1); sel=null; draw(); renderList(); } });
+  document.getElementById('dUndo').onclick=()=>{shapes.pop();sel=null;draw();renderList();};
+  document.getElementById('dClear').onclick=()=>{if(confirm('Clear everything you drew?')){shapes=[];cut.clear();sel=null;draw();renderList();}};
+  document.getElementById('dCopy').onclick=()=>{ let t='FARNSWORTH DESIGN EDITS — metres. House x -11.75..11.75, y -4.25 (south) ..4.25 (north). Terrace west x -18..-11.75. Entrance = west.';
+    const rooms=shapes.filter(s=>s.type==='room'),walls=shapes.filter(s=>s.type==='wall'),doors=shapes.filter(s=>s.type==='door');
+    if(rooms.length){t+='\nNEW ROOMS:';rooms.forEach(s=>t+='\n - '+(s.label||'room')+': x['+s.x0.toFixed(1)+'..'+s.x1.toFixed(1)+'] y['+s.y0.toFixed(1)+'..'+s.y1.toFixed(1)+']');}
+    if(walls.length){t+='\nNEW WALLS:';walls.forEach(s=>t+='\n - ('+s.x0.toFixed(1)+','+s.y0.toFixed(1)+') -> ('+s.x1.toFixed(1)+','+s.y1.toFixed(1)+')');}
+    if(doors.length){t+='\nDOORS:';doors.forEach(s=>t+='\n - at ('+s.x.toFixed(1)+','+s.y.toFixed(1)+')');}
+    if(cut.size){t+='\nREMOVE EXISTING: '+[...cut].join(', ');}
+    t+='\nJSON: '+JSON.stringify({rooms,walls,doors,remove:[...cut]});
+    navigator.clipboard.writeText(t).then(()=>{dco.textContent='✓ Copied — paste it to Claude';},()=>{prompt('Copy this and paste to Claude:',t);}); };
+  document.getElementById('dPng').onclick=()=>{ draw(); const a=document.createElement('a'); a.download='farnsworth_layout.png'; a.href=cv.toDataURL('image/png'); a.click(); dco.textContent='✓ Image saved — attach it to Claude'; };
+  btn.onclick=()=>{ wrap.classList.add('on'); try{controls.unlock();}catch(e){} layout(); draw(); renderList(); };
+  document.getElementById('dExit').onclick=()=>wrap.classList.remove('on');
+  addEventListener('resize',()=>{ if(wrap.classList.contains('on')){ layout(); draw(); } });
+})();
+</script>
+</body>
+</html>
