@@ -2,7 +2,7 @@
 
 A free, browser-based first-person walkthrough of the **Farnsworth House** (Ludwig Mies van der Rohe, 1951; Plano, Illinois), built to published dimensions.
 
-**▶ Live:** _(GitHub Pages link appears here after deploy)_
+**▶ Live:** https://maxwilliamfoster-sys.github.io/farnsworth-house-3d/
 
 ## Controls
 W A S D / arrows move · Mouse look · Shift sprint · Esc release
